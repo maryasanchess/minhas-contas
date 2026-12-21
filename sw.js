@@ -1,5 +1,5 @@
 // Guarda a tela do app no celular para abrir rápido e funcionar sem internet.
-const CACHE = 'minhas-contas-v1';
+const CACHE = 'minhas-contas-v2';
 const ARQUIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

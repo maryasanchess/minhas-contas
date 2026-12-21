@@ -12,6 +12,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Minhas Contas">
+<script>
+  // aplica o tema antes de desenhar a tela (evita "piscar")
+  (function () {
+    var t = localStorage.getItem('mc_tema') || (matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'escuro');
+    document.documentElement.dataset.tema = t;
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -213,6 +220,33 @@ summary{color:var(--sub);font-size:14px;cursor:pointer}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .offline{position:fixed;top:0;left:0;right:0;z-index:65;text-align:center;font-size:12px;padding:4px;background:rgba(251,191,36,.9);color:#1a1300;font-weight:600;display:none}
 body{padding-top:env(safe-area-inset-top)}
+button.avatar{border:0;color:inherit;cursor:pointer;transition:transform .4s var(--spring)}
+button.avatar:active{transform:scale(.85) rotate(-20deg)}
+html,body,.glass,.modal .sh,nav,input,.chip{transition:background-color .4s,color .4s,border-color .4s}
+
+/* ---------- MODO CLARO ---------- */
+[data-tema=claro]{--bg:#f4f1ff;--glass:rgba(255,255,255,.72);--glass2:rgba(124,77,255,.09);--line:rgba(70,50,140,.12);
+  --txt:#1c1838;--sub:#6a6590;--a2:#0891b2;--ok:#059669;--warn:#d97706;--err:#e11d48}
+[data-tema=claro] .aurora i{opacity:.16}
+[data-tema=claro] .glass{box-shadow:0 6px 24px rgba(70,50,140,.07)}
+[data-tema=claro] .ring .bg{stroke:rgba(70,50,140,.1)}
+[data-tema=claro] .dots i{background:rgba(70,50,140,.12)}
+[data-tema=claro] .cat .bar{background:rgba(70,50,140,.08)}
+[data-tema=claro] input{background:#fff;color-scheme:light}
+[data-tema=claro] .chip{background:#fff}
+[data-tema=claro] .chip.on{color:#fff}
+[data-tema=claro] .btn.gh{color:var(--txt)}
+[data-tema=claro] .rb{background:#fff}
+[data-tema=claro] .modal .sh{background:#fbfaff}
+[data-tema=claro] .modal .bd{background:rgba(30,20,60,.3)}
+[data-tema=claro] .grab{background:rgba(70,50,140,.2)}
+[data-tema=claro] nav{background:rgba(255,255,255,.85);box-shadow:0 10px 30px rgba(70,50,140,.15)}
+[data-tema=claro] nav button.on{color:var(--a1)}
+[data-tema=claro] .toast{background:rgba(255,255,255,.95);color:var(--txt);box-shadow:0 8px 24px rgba(70,50,140,.15)}
+[data-tema=claro] .lock{background:rgba(244,241,255,.85)}
+[data-tema=claro] .due .d{background:linear-gradient(135deg,#5b3fd6,#0891b2);-webkit-background-clip:text;background-clip:text}
+[data-tema=claro] .skel{background:linear-gradient(90deg,rgba(70,50,140,.06) 25%,rgba(70,50,140,.12) 50%,rgba(70,50,140,.06) 75%);background-size:300% 100%}
+[data-tema=claro] .alert{background:linear-gradient(135deg,rgba(225,29,72,.08),rgba(255,255,255,.7))}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -221,7 +255,7 @@ body{padding-top:env(safe-area-inset-top)}
 <div class="loader" id="loader"></div>
 
 <main>
-  <div class="top"><div><h1 id="ola">Olá 👋</h1><p id="hdr">carregando...</p></div><div class="avatar">💸</div></div>
+  <div class="top"><div><h1 id="ola">Olá 👋</h1><p id="hdr">carregando...</p></div><button class="avatar" id="bt-tema" onclick="trocaTema()" title="Modo claro/escuro">🌙</button></div>
   <section id="v-inicio" class="on"><div class="skel"></div><div class="skel" style="height:80px"></div><div class="skel"></div></section>
   <section id="v-contas"></section>
   <section id="v-agenda"></section>
@@ -289,7 +323,10 @@ body{padding-top:env(safe-area-inset-top)}
 </div></div>
 
 <script>
-const TIPOS = [['Parcelado','🛍️'],['Boleto','🧾'],['Dívida','🏦'],['Conta fixa','🔁'],['Avulso','⚡']];
+const TIPOS = [['Parcelado','🛍️'],['Assinatura','🔁','Fixa / assinatura'],['Boleto','🧾'],['Dívida','🏦'],['Avulso','⚡','Já pago']];
+const ehRec = c => c && c.recorrente === 'SIM';
+const ativaRec = c => ehRec(c) && !c.canceladaEm;
+const mesCurto = iso => { const s = new Date(iso + 'T12:00').toLocaleDateString('pt-BR', {month: 'long', year: 'numeric'}); return s[0].toUpperCase() + s.slice(1); };
 const CATS = {'Casa':'🏠','Cartão':'💳','Empréstimo':'🏦','Compras':'🛍️','Contas (luz/água/internet)':'💡','Transporte':'🚗','Saúde':'🩺','Educação':'📚','Alimentação':'🍔','Lazer':'🎉','Outros':'✨'};
 let D = {contas: [], parcelas: [], hoje: ''};
 let modo = 'parcela', tipo = 'Parcelado', cat = 'Casa', parcAtual = null, contaAberta = null;
@@ -434,10 +471,12 @@ function item(p, i = 0, comConta = true) {
   const sub = st === 'PAGO' ? 'pago em ' + dtCurta(p.dataPagamento)
     : st === 'VENCIDA' ? 'venceu há ' + (-d) + 'd · ' + dtCurta(p.vencimento)
     : st === 'HOJE' ? 'vence hoje!' : dtCurta(p.vencimento) + (d <= 30 ? ' · em ' + d + 'd' : '');
-  const parc = r.total > 1 ? p.numero + '/' + r.total + ' · ' : '';
+  const rec = ehRec(c);
+  const parc = rec ? '🔁 mensal · ' : r.total > 1 ? p.numero + '/' + r.total + ' · ' : '';
+  const titulo = rec ? mesCurto(p.vencimento) : 'Parcela ' + p.numero + ' de ' + r.total;
   return `<div class="it in" style="--i:${i}" onclick="abrirPagar('${p.id}')">
-    <div class="ico">${comConta ? emoji(c) : p.numero}</div>
-    <div class="mid"><div class="t">${comConta ? esc(c.descricao) : 'Parcela ' + p.numero + ' de ' + r.total}</div><div class="s">${comConta ? parc : ''}${sub}</div></div>
+    <div class="ico">${comConta ? emoji(c) : rec ? '🔁' : p.numero}</div>
+    <div class="mid"><div class="t">${comConta ? esc(c.descricao) : titulo}</div><div class="s">${comConta ? parc : ''}${sub}</div></div>
     <div class="r"><div class="v">${brl(st === 'PAGO' ? (p.valorPago || p.valor) : p.valor)}</div><div class="st ${st}">${ROT[st]}</div></div></div>`;
 }
 function seg(opts, atual, fn) {
@@ -468,8 +507,11 @@ function telaInicio() {
   const pct = doMes.length ? Math.round(pagasDoMes / (pagasDoMes + falta) * 100) : 100;
   const venc = ab.filter(p => p.vencimento < D.hoje).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   const prox = ab.filter(p => p.vencimento >= D.hoje).sort((a, b) => a.vencimento.localeCompare(b.vencimento)).slice(0, 10);
-  const deve = ab.reduce((s, p) => s + Number(p.valor), 0);
-  const fim = ab.length ? ab.map(p => p.vencimento).sort().pop() : '';
+  // dívidas/parcelados (sem contar as assinaturas, que não têm fim)
+  const abDiv = ab.filter(p => !ehRec(contaDe(p.contaId)));
+  const deve = abDiv.reduce((s, p) => s + Number(p.valor), 0);
+  const fim = abDiv.length ? abDiv.map(p => p.vencimento).sort().pop() : '';
+  const recs = D.contas.filter(ativaRec), fixoMes = recs.reduce((s, c) => s + Number(c.valorTotal), 0);
   const C = 2 * Math.PI * 50;
 
   const el = $('v-inicio');
@@ -483,10 +525,11 @@ function telaInicio() {
         <div class="lbl">Já pago</div><div class="ok" data-v="${pagoMes}">R$ 0,00</div></div>
     </div>
     <div class="pills">
-      <div class="glass pill in" style="--i:1"><span>Total que devo</span><strong data-v="${deve}">R$ 0,00</strong></div>
+      <div class="glass pill in" style="--i:1"><span>Parcelas que faltam</span><strong data-v="${deve}">R$ 0,00</strong></div>
       <div class="glass pill in ${venc.length ? 'alert' : ''}" style="--i:2"><span>Vencidas</span><strong style="color:${venc.length ? 'var(--err)' : 'var(--ok)'}">${venc.length ? venc.length + ' conta(s)' : 'Nenhuma 🎉'}</strong></div>
     </div>
-    ${fim ? `<div class="glass free in" style="--i:3"><span class="em">🕊️</span><div>Pagando tudo em dia, você fica <b>livre das dívidas em ${new Date(fim + 'T12:00').toLocaleDateString('pt-BR', {month: 'long', year: 'numeric'})}</b></div></div>` : ''}
+    ${recs.length ? `<div class="glass free in" style="--i:3;margin-bottom:12px;cursor:pointer" onclick="irContas('fixas')"><span class="em">🔁</span><div><b>${brl(fixoMes)} por mês</b> em ${recs.length} conta(s) fixa(s) e assinatura(s), lançadas sozinhas todo mês</div></div>` : ''}
+    ${fim ? `<div class="glass free in" style="--i:3"><span class="em">🕊️</span><div>Pagando tudo em dia, você <b>termina de pagar as parcelas em ${new Date(fim + 'T12:00').toLocaleDateString('pt-BR', {month: 'long', year: 'numeric'})}</b></div></div>` : ''}
     ${prox.length ? `<h2>Próximos vencimentos</h2><div class="rail">${prox.map((p, i) => { const c = contaDe(p.contaId), d = diasAte(p.vencimento);
       return `<div class="glass due in" style="--i:${i + 4}" onclick="abrirPagar('${p.id}')"><div class="d">${d === 0 ? 'Hoje' : d}<small>${d === 0 ? '' : d === 1 ? ' dia' : ' dias'}</small></div>
         <div class="nm">${emoji(c)} ${esc(c.descricao)}</div><div class="vl">${brl(p.valor)} · ${dtCurta(p.vencimento)}</div></div>`; }).join('')}</div>` : ''}
@@ -496,12 +539,18 @@ function telaInicio() {
 }
 
 function telaContas() {
+  const grupo = (c, r) => ativaRec(c) ? 'fixas' : ehRec(c) ? 'quitadas' : r.faltam > 0 ? 'abertas' : 'quitadas';
   const lista = D.contas.map(c => ({c, r: resumo(c)}))
-    .filter(x => filtro === 'todas' || (filtro === 'abertas' ? x.r.faltam > 0 : x.r.faltam === 0))
+    .filter(x => filtro === 'todas' || grupo(x.c, x.r) === filtro)
     .sort((a, b) => (a.r.proxima?.vencimento || '9999').localeCompare(b.r.proxima?.vencimento || '9999'));
   const el = $('v-contas');
-  el.innerHTML = seg([['abertas', 'Em aberto'], ['quitadas', 'Quitadas'], ['todas', 'Todas']], filtro, 'setFiltro') +
-    (lista.length ? lista.map(({c, r}, i) => `
+  el.innerHTML = seg([['abertas', 'Parcelas'], ['fixas', 'Fixas'], ['quitadas', 'Encerradas'], ['todas', 'Todas']], filtro, 'setFiltro') +
+    (lista.length ? lista.map(({c, r}, i) => ehRec(c) ? `
+    <div class="glass acc in" style="--i:${i}" onclick="abrirConta('${c.id}')">
+      <div class="hd"><div class="ico">${emoji(c)}</div><div><div style="font-weight:600">${esc(c.descricao)}</div><div style="font-size:13px;color:var(--sub)">🔁 ${c.canceladaEm ? 'Cancelada em ' + dtBR(c.canceladaEm) : 'Todo mês, dia ' + Number(c.primeiroVenc.slice(8))}</div></div>
+        <div class="rest"><b>${brl(c.valorTotal)}</b><small>por mês</small></div></div>
+      <div class="ft" style="margin-top:12px"><span><b>${r.pagas}</b> mês(es) pagos · ${brl(r.pago)}</span><span>${r.proxima ? 'próxima ' + dtCurta(r.proxima.vencimento) : ''}${r.vencidas ? ' · <b style="color:var(--err)">' + r.vencidas + ' vencida(s)</b>' : ''}</span></div>
+    </div>` : `
     <div class="glass acc in" style="--i:${i}" onclick="abrirConta('${c.id}')">
       <div class="hd"><div class="ico">${emoji(c)}</div><div><div style="font-weight:600">${esc(c.descricao)}</div><div style="font-size:13px;color:var(--sub)">${esc(c.tipo)}</div></div>
         <div class="rest"><b>${r.faltam ? brl(r.restante) : '✅'}</b><small>${r.faltam ? 'falta pagar' : 'quitada'}</small></div></div>
@@ -511,6 +560,7 @@ function telaContas() {
   animar(el);
 }
 function setFiltro(f) { filtro = f; render(); }
+function irContas(f) { filtro = f; document.querySelector('nav button[data-v=contas]').click(); }
 
 function telaAgenda() {
   const [a, m] = mesAg.split('-').map(Number);
@@ -569,10 +619,12 @@ function chips(id, lista, atual, fn) {
 }
 function setTipo(t) {
   tipo = t;
-  chips('f-tipo', TIPOS.map(([v, e]) => [v, e, v === 'Avulso' ? 'Já pago' : v]), tipo, 'setTipo');
-  const av = t === 'Avulso';
-  ['bloco-parc', 'bloco-n', 'bloco-ja'].forEach(id => $(id).style.display = av ? 'none' : '');
-  $('lb-venc').textContent = av ? 'Data do pagamento' : '1º vencimento';
+  chips('f-tipo', TIPOS, tipo, 'setTipo');
+  const av = t === 'Avulso', rec = t === 'Assinatura';
+  ['bloco-parc', 'bloco-n', 'bloco-ja'].forEach(id => $(id).style.display = av || rec ? 'none' : '');
+  $('lb-valor').textContent = rec ? 'Valor por mês' : 'Valor';
+  $('lb-venc').textContent = av ? 'Data do pagamento' : rec ? 'Próximo vencimento' : '1ª parcela (quando começou)';
+  $('f-desc').placeholder = rec ? 'Ex.: Vivo, Netflix, academia' : 'Ex.: Geladeira nova';
   previa();
 }
 function setCat(c) { cat = c; chips('f-cat', Object.entries(CATS), cat, 'setCat'); }
@@ -592,17 +644,25 @@ function abrirNova() {
 function previa() {
   const v = num($('f-valor').value), n = Math.max(1, parseInt($('f-n').value) || 1), venc = $('f-venc').value, P = $('f-prev');
   if (tipo === 'Avulso' || !v || !venc) { P.style.display = 'none'; return; }
-  const parc = modo === 'total' ? v / n : v, total = modo === 'total' ? v : v * n;
-  const [a, m, d] = venc.split('-').map(Number), ult = new Date(a, m - 1 + n, 0).getDate();
-  const fim = new Date(a, m - 1 + n - 1, Math.min(d, ult));
   P.style.display = 'block';
-  P.innerHTML = `✨ <b>${n}x de ${brl(parc)}</b> = ${brl(total)}<br>Última parcela em <b>${fim.toLocaleDateString('pt-BR', {day: 'numeric', month: 'long', year: 'numeric'})}</b>`;
+  if (tipo === 'Assinatura') {
+    P.innerHTML = `🔁 <b>${brl(v)} todo dia ${Number(venc.slice(8))}</b>, lançado sozinho todo mês até você cancelar.`;
+    return;
+  }
+  const ja = Math.min(n, Math.max(0, parseInt($('f-ja').value) || 0));
+  const parc = modo === 'total' ? v / n : v, total = modo === 'total' ? v : v * n;
+  const dataN = k => { const [a, m, d] = venc.split('-').map(Number), ult = new Date(a, m + k, 0).getDate(); return new Date(a, m - 1 + k, Math.min(d, ult)); };
+  const fmt = dt => dt.toLocaleDateString('pt-BR', {day: 'numeric', month: 'long', year: 'numeric'});
+  const faltam = n - ja;
+  P.innerHTML = `✨ <b>${n}x de ${brl(parc)}</b> = ${brl(total)}` +
+    (ja ? `<br>✅ Já pagas: <b>${ja}</b> · faltam <b>${faltam}</b> (${brl(faltam * parc)})` : '') +
+    (faltam ? `<br>📅 Próxima: <b>${fmt(dataN(ja))}</b> · última em <b>${fmt(dataN(n - 1))}</b>` : '<br>🎉 Essa já está quitada!');
 }
 function salvarNova() {
-  const av = tipo === 'Avulso';
+  const av = tipo === 'Avulso', rec = tipo === 'Assinatura';
   const c = {tipo, descricao: $('f-desc').value.trim(), categoria: cat, valor: num($('f-valor').value),
-    modoValor: av ? 'parcela' : modo, numParcelas: av ? 1 : $('f-n').value, primeiroVenc: $('f-venc').value,
-    jaPagas: av ? 1 : $('f-ja').value, obs: $('f-obs').value.trim(), pagoAgora: false};
+    modoValor: av || rec ? 'parcela' : modo, numParcelas: av || rec ? 1 : $('f-n').value, primeiroVenc: $('f-venc').value,
+    jaPagas: av ? 1 : rec ? 0 : $('f-ja').value, obs: $('f-obs').value.trim(), recorrente: rec};
   if (!c.descricao) return toast('✍️ Dá um nome pra conta');
   if (!c.valor) return toast('💰 Informe o valor');
   if (!c.primeiroVenc) return toast('📅 Informe a data');
@@ -614,7 +674,7 @@ function abrirPagar(id) {
   parcAtual = D.parcelas.find(p => p.id === id); if (!parcAtual) return;
   const p = parcAtual, c = contaDe(p.contaId), r = resumo(c), pago = p.status === 'PAGO';
   $('p-tit').textContent = emoji(c) + ' ' + c.descricao;
-  $('p-sub').textContent = `Parcela ${p.numero} de ${r.total} · vence ${dtBR(p.vencimento)}` + (pago ? ` · paga em ${dtBR(p.dataPagamento)}` : '');
+  $('p-sub').textContent = (ehRec(c) ? `🔁 ${mesCurto(p.vencimento)}` : `Parcela ${p.numero} de ${r.total}`) + ` · vence ${dtBR(p.vencimento)}` + (pago ? ` · paga em ${dtBR(p.dataPagamento)}` : '');
   $('p-valor').value = brl(pago ? (p.valorPago || p.valor) : p.valor);
   $('p-data').value = pago ? p.dataPagamento : D.hoje;
   $('e-venc').value = p.vencimento; $('e-valor').value = String(p.valor).replace('.', ',');
@@ -642,6 +702,21 @@ function reabre() { if (contaAberta && $('m-conta').classList.contains('on')) ab
 function abrirConta(id) {
   contaAberta = id;
   const c = contaDe(id), r = resumo(c), pct = r.total ? Math.round(r.pagas / r.total * 100) : 0;
+  if (ehRec(c)) {
+    const lista = [...r.ps].sort((a, b) => b.vencimento.localeCompare(a.vencimento));
+    $('c-body').innerHTML = `<div class="grab"></div>
+    <div style="display:flex;gap:12px;align-items:center"><div class="ico" style="width:52px;height:52px;font-size:26px">${emoji(c)}</div>
+      <div><h3>${esc(c.descricao)}</h3><div class="sub">🔁 ${c.canceladaEm ? 'Cancelada em ' + dtBR(c.canceladaEm) : 'Fixa / assinatura · todo dia ' + Number(c.primeiroVenc.slice(8))} · ${esc(c.categoria)}${c.obs ? ' · ' + esc(c.obs) : ''}</div></div></div>
+    <div class="pills" style="margin-top:16px">
+      <div class="glass pill"><span>Por mês</span><strong>${brl(c.valorTotal)}</strong></div>
+      <div class="glass pill"><span>Já paguei (${r.pagas} mês/es)</span><strong style="color:var(--ok)">${brl(r.pago)}</strong></div>
+    </div>
+    ${c.canceladaEm ? '' : `<div class="acts" style="margin-top:4px"><button class="btn gh" onclick="mudarValorRec('${c.id}')">✏️ Valor</button><button class="btn gh" onclick="mudarDiaConta('${c.id}')">📅 Dia</button><button class="btn rd" onclick="cancelarRec('${c.id}')">⛔ Cancelar</button></div>`}
+    <div class="glass list" style="margin-top:14px">${lista.map((p, i) => item(p, Math.min(i, 12), false)).join('')}</div>
+    <div class="acts"><button class="btn rd" onclick="excluir('${c.id}')">🗑️ Excluir</button><button class="btn gh" onclick="fechar('m-conta')">Fechar</button></div>`;
+    abrir('m-conta'); animar($('c-body'));
+    return;
+  }
   $('c-body').innerHTML = `<div class="grab"></div>
     <div style="display:flex;gap:12px;align-items:center"><div class="ico" style="width:52px;height:52px;font-size:26px">${emoji(c)}</div>
       <div><h3>${esc(c.descricao)}</h3><div class="sub">${esc(c.tipo)} · ${esc(c.categoria)}${c.obs ? ' · ' + esc(c.obs) : ''}</div></div></div>
@@ -651,14 +726,44 @@ function abrirConta(id) {
       <div class="glass pill"><span>Falta (${r.faltam}x)</span><strong>${brl(r.restante)}</strong></div>
     </div>
     <div class="sub">Total ${brl(c.valorTotal)} · termina em <b style="color:var(--txt)">${dtBR(r.fim)}</b></div>
+    ${r.faltam ? `<div class="acts" style="margin-top:12px"><button class="btn gh" onclick="mudarDiaConta('${c.id}')">📅 Mudar dia do vencimento</button></div>` : ''}
     <div class="glass list" style="margin-top:14px">${r.ps.map((p, i) => item(p, Math.min(i, 12), false)).join('')}</div>
     <div class="acts"><button class="btn rd" onclick="excluir('${c.id}')">🗑️ Excluir conta</button><button class="btn gh" onclick="fechar('m-conta')">Fechar</button></div>`;
   abrir('m-conta'); animar($('c-body'));
+}
+function mudarValorRec(id) {
+  const c = contaDe(id), v = prompt('Novo valor por mês (vale para os meses em aberto e os próximos):', String(c.valorTotal).replace('.', ','));
+  if (v === null) return;
+  if (!num(v)) return toast('💰 Valor inválido');
+  api('valorAssinatura', id, num(v)).then(r => { atualiza(r); reabre(); toast('✏️ Valor atualizado'); });
+}
+function mudarDiaConta(id) {
+  const c = contaDe(id), d = prompt('Todo mês vence em que dia? (1 a 31)\nVale para as parcelas em aberto e os próximos meses.', Number(String(c.primeiroVenc).slice(8)) || '');
+  if (d === null) return;
+  const n = parseInt(d, 10);
+  if (!(n >= 1 && n <= 31)) return toast('📅 Use um dia de 1 a 31');
+  api('mudarDia', id, n).then(r => { atualiza(r); reabre(); toast('📅 Vencimento: todo dia ' + n); });
+}
+function cancelarRec(id) {
+  if (!confirm('Cancelar esta conta fixa? Ela para de ser lançada e as cobranças em aberto depois de hoje somem. O histórico do que você pagou continua.')) return;
+  api('cancelarAssinatura', id).then(r => { atualiza(r); reabre(); toast('⛔ Cancelada'); });
 }
 function excluir(id) {
   if (!confirm('Excluir a conta e todas as parcelas? Não dá para desfazer.')) return;
   api('excluirConta', id).then(r => { atualiza(r); fechar('m-conta'); toast('🗑️ Conta excluída'); });
 }
+
+/* ---------- modo claro / escuro ---------- */
+function aplicaTema(t) {
+  document.documentElement.dataset.tema = t;
+  $('bt-tema').textContent = t === 'claro' ? '☀️' : '🌙';
+  document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#f4f1ff' : '#0b0b1a';
+}
+function trocaTema() {
+  const t = document.documentElement.dataset.tema === 'claro' ? 'escuro' : 'claro';
+  localStorage.setItem('mc_tema', t); aplicaTema(t);
+}
+aplicaTema(document.documentElement.dataset.tema || 'escuro');
 
 iniciar();
 // Atualiza ao voltar para o app
