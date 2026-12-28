@@ -215,6 +215,9 @@ summary{color:var(--sub);font-size:14px;cursor:pointer}
 .lock p{color:var(--sub);font-size:14px;margin:6px 0 18px}
 .lock input{text-align:center;font-size:20px;letter-spacing:4px}
 .lock .btn{width:100%;margin-top:14px}
+.lock .link{background:none;border:0;color:var(--a1);font:inherit;font-size:14px;font-weight:600;padding:10px;margin-top:4px;cursor:pointer}
+.lock .link:disabled{opacity:.5}
+.lock #lk-codigo{margin-bottom:10px}
 .lock .erro{color:var(--err);font-size:14px;min-height:20px;margin-top:10px}
 .shake{animation:shake .4s}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
@@ -317,9 +320,12 @@ html,body,.glass,.modal .sh,nav,input,.chip{transition:background-color .4s,colo
   <img class="logo" src="icon-192.png" alt="">
   <h3 id="lk-tit">Bem-vinda!</h3>
   <p id="lk-sub">Crie uma senha para proteger suas contas.</p>
+  <input id="lk-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código" aria-label="Código do e-mail" style="display:none">
   <input id="lk-senha" type="password" inputmode="text" autocomplete="current-password" placeholder="••••">
   <button class="btn" id="lk-bt" onclick="entrar()">Entrar</button>
-  <div class="erro" id="lk-erro"></div>
+  <div class="erro" id="lk-erro" role="status"></div>
+  <button class="link" id="lk-esq" onclick="esqueci()">Esqueci minha senha</button>
+  <button class="link" id="lk-volta" onclick="pedirSenha(false)" style="display:none">Voltar</button>
 </div></div>
 
 <script>
@@ -347,7 +353,7 @@ const vazio = (em, t) => `<div class="vazio"><div>${em}</div>${t}</div>`;
 /* ---------- servidor ---------- */
 // Endereço do seu Apps Script (o link que termina em /exec)
 const API_URL = 'https://script.google.com/macros/s/AKfycbyitnXB0aYNp6L2ttorXai9oGWR2Ipb7nLTGUMC3NHN0L8u0QvpWSeHI1mEmAtGz-luJw/exec';
-let senha = localStorage.getItem('mc_senha') || '', criando = false;
+let senha = localStorage.getItem('mc_senha') || '', criando = false, trocando = false;
 
 async function chamar(fn, args, pw) {
   const r = await fetch(API_URL, {method: 'POST', body: JSON.stringify({fn, args, senha: pw ?? senha})});
@@ -375,11 +381,33 @@ function atualiza(r) {
 }
 
 /* ---------- senha ---------- */
+const textoBt = () => trocando ? 'Salvar senha nova' : criando ? 'Criar senha' : 'Entrar';
+function telaSenha() {
+  $('lk-codigo').style.display = $('lk-volta').style.display = trocando ? '' : 'none';
+  $('lk-esq').style.display = criando ? 'none' : '';
+  $('lk-esq').textContent = trocando ? 'Enviar outro código' : 'Esqueci minha senha';
+  $('lk-senha').placeholder = trocando ? 'Senha nova' : '••••';
+  $('lk-senha').autocomplete = trocando || criando ? 'new-password' : 'current-password';
+  $('lk-bt').textContent = textoBt();
+}
+async function esqueci() {
+  $('lk-esq').disabled = true; $('lk-esq').textContent = 'Enviando...'; $('lk-erro').textContent = '';
+  try {
+    await chamar('pedirCodigo', [], '');
+    trocando = true;
+    $('lk-tit').textContent = 'Senha nova 🔐';
+    $('lk-sub').textContent = 'Enviei um código para o seu e-mail. Digite o código e escolha uma senha nova.';
+    $('lk-codigo').value = $('lk-senha').value = '';
+    $('lk-codigo').focus();
+  } catch (e) {
+    erroSenha(e.message === 'SENHA' ? 'O servidor ainda está na versão antiga. Atualize o Código.gs.' : e instanceof TypeError ? 'Não consegui falar com o servidor. Confira a internet.' : e.message);
+  } finally { $('lk-esq').disabled = false; telaSenha(); }
+}
 function pedirSenha(criar, msg) {
-  criando = criar;
+  criando = criar; trocando = false;
   $('lk-tit').textContent = criar ? 'Bem-vinda! 👋' : 'Minhas Contas';
   $('lk-sub').textContent = criar ? 'Crie uma senha para proteger suas contas. Use a mesma em todos os aparelhos.' : 'Digite sua senha para entrar.';
-  $('lk-bt').textContent = criar ? 'Criar senha' : 'Entrar';
+  telaSenha();
   $('lk-erro').textContent = msg || '';
   $('lk-senha').value = '';
   $('lock').classList.add('on');
@@ -387,17 +415,19 @@ function pedirSenha(criar, msg) {
 }
 async function entrar() {
   const pw = $('lk-senha').value.trim();
+  const cod = $('lk-codigo').value.replace(/\D/g, '');
+  if (trocando && cod.length !== 6) return erroSenha('Digite os 6 números do código.');
   if (pw.length < 4) return erroSenha('Use pelo menos 4 caracteres.');
   $('lk-bt').disabled = true; $('lk-bt').textContent = 'Aguarde...';
   try {
-    const dados = await chamar(criando ? 'criarSenha' : 'getDados', [], pw);
+    const dados = await chamar(trocando ? 'trocarSenha' : criando ? 'criarSenha' : 'getDados', trocando ? [cod] : [], pw);
     senha = pw; localStorage.setItem('mc_senha', pw);
     $('lock').classList.remove('on'); atualiza(dados);
-    toast(criando ? '🔐 Senha criada!' : '👋 Bem-vinda de volta!');
+    toast(trocando ? '🔐 Senha trocada!' : criando ? '🔐 Senha criada!' : '👋 Bem-vinda de volta!');
   } catch (e) {
     erroSenha(e.message === 'SENHA' ? 'Senha incorreta.' : e instanceof TypeError ? 'Não consegui falar com o servidor. Confira a internet.' : e.message);
   } finally {
-    $('lk-bt').disabled = false; $('lk-bt').textContent = criando ? 'Criar senha' : 'Entrar';
+    $('lk-bt').disabled = false; $('lk-bt').textContent = textoBt();
   }
 }
 function erroSenha(m) {
