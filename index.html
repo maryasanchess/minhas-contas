@@ -215,6 +215,14 @@ summary{color:var(--sub);font-size:14px;cursor:pointer}
 .lock p{color:var(--sub);font-size:14px;margin:6px 0 18px}
 .lock input{text-align:center;font-size:20px;letter-spacing:4px}
 .lock .btn{width:100%;margin-top:14px}
+.lock #lk-usuario{letter-spacing:normal;font-size:17px;margin-bottom:10px}
+.tbt{display:flex;gap:8px}
+.usr{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.usr:last-child{border:0}
+.usr>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.usr small{display:block;color:var(--sub)}
+.usr button{border:0;border-radius:12px;padding:10px 12px;background:var(--glass2);color:var(--txt);font:600 13px Outfit,sans-serif}
+.acesso{margin-top:16px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,.18),rgba(34,211,238,.1));line-height:1.7}
 .lock .link{background:none;border:0;color:var(--a1);font:inherit;font-size:14px;font-weight:600;padding:10px;margin-top:4px;cursor:pointer}
 .lock .link:disabled{opacity:.5}
 .lock #lk-codigo{margin-bottom:10px}
@@ -258,7 +266,7 @@ html,body,.glass,.modal .sh,nav,input,.chip{transition:background-color .4s,colo
 <div class="loader" id="loader"></div>
 
 <main>
-  <div class="top"><div><h1 id="ola">Olá 👋</h1><p id="hdr">carregando...</p></div><button class="avatar" id="bt-tema" onclick="trocaTema()" title="Modo claro/escuro">🌙</button></div>
+  <div class="top"><div><h1 id="ola">Olá 👋</h1><p id="hdr">carregando...</p></div><div class="tbt"><button class="avatar" onclick="abrirEu()" title="Meu usuário">👤</button><button class="avatar" id="bt-tema" onclick="trocaTema()" title="Modo claro/escuro">🌙</button></div></div>
   <section id="v-inicio" class="on"><div class="skel"></div><div class="skel" style="height:80px"></div><div class="skel"></div></section>
   <section id="v-contas"></section>
   <section id="v-agenda"></section>
@@ -312,6 +320,25 @@ html,body,.glass,.modal .sh,nav,input,.chip{transition:background-color .4s,colo
 <!-- Detalhe da conta -->
 <div class="modal" id="m-conta"><div class="bd" onclick="fechar('m-conta')"></div><div class="sh" id="c-body"></div></div>
 
+<!-- Meu usuário -->
+<div class="modal" id="m-eu"><div class="bd" onclick="fechar('m-eu')"></div><div class="sh">
+  <div class="grab"></div>
+  <h3 id="eu-tit"></h3><div class="sub" id="eu-sub"></div>
+  <div id="eu-dona">
+    <label>Pessoas que usam o app</label>
+    <div id="eu-lista"></div>
+    <div id="eu-acesso"></div>
+    <div class="two"><div><label for="u-nome">Nome</label><input id="u-nome" maxlength="40" placeholder="Ex.: Ana" oninput="sugereLogin()"></div>
+    <div><label for="u-login">Usuário</label><input id="u-login" maxlength="20" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="ana"></div></div>
+    <div class="acts"><button class="btn" id="u-bt" onclick="criarUsuario()">Cadastrar pessoa</button></div>
+  </div>
+  <details><summary>🔐 Mudar minha senha</summary>
+    <label for="eu-senha">Senha nova</label><input id="eu-senha" type="password" autocomplete="new-password" placeholder="6 caracteres ou mais">
+    <div class="acts"><button class="btn gh" onclick="mudarMinhaSenha()">Salvar senha</button></div>
+  </details>
+  <div class="acts"><button class="btn rd" onclick="sair()">Sair</button><button class="btn gh" onclick="fechar('m-eu')">Fechar</button></div>
+</div></div>
+
 <div class="toast" id="toast"></div>
 <div class="offline" id="offline">Sem conexão com o servidor: mostrando os últimos dados salvos</div>
 
@@ -321,6 +348,7 @@ html,body,.glass,.modal .sh,nav,input,.chip{transition:background-color .4s,colo
   <h3 id="lk-tit">Bem-vinda!</h3>
   <p id="lk-sub">Crie uma senha para proteger suas contas.</p>
   <input id="lk-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código" aria-label="Código do e-mail" style="display:none">
+  <input id="lk-usuario" type="text" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="40" placeholder="Usuário" aria-label="Usuário">
   <input id="lk-senha" type="password" inputmode="text" autocomplete="current-password" placeholder="••••">
   <button class="btn" id="lk-bt" onclick="entrar()">Entrar</button>
   <div class="erro" id="lk-erro" role="status"></div>
@@ -353,10 +381,11 @@ const vazio = (em, t) => `<div class="vazio"><div>${em}</div>${t}</div>`;
 /* ---------- servidor ---------- */
 // Endereço do seu Apps Script (o link que termina em /exec)
 const API_URL = 'https://script.google.com/macros/s/AKfycbyitnXB0aYNp6L2ttorXai9oGWR2Ipb7nLTGUMC3NHN0L8u0QvpWSeHI1mEmAtGz-luJw/exec';
-let senha = localStorage.getItem('mc_senha') || '', criando = false, trocando = false;
+let senha = localStorage.getItem('mc_senha') || '', criando = false, trocando = false, primeira = false;
+let usuario = localStorage.getItem('mc_usuario') || ''; // vazio = dona do app
 
 async function chamar(fn, args, pw) {
-  const r = await fetch(API_URL, {method: 'POST', body: JSON.stringify({fn, args, senha: pw ?? senha})});
+  const r = await fetch(API_URL, {method: 'POST', body: JSON.stringify({fn, args, usuario, senha: pw ?? senha})});
   const j = await r.json();
   if (!j.ok) throw new Error(j.erro);
   return j.dados;
@@ -368,7 +397,8 @@ async function api(fn, ...args) {
     $('offline').style.display = 'none';
     return r;
   } catch (e) {
-    if (e.message === 'SENHA') { pedirSenha(false, 'Senha incorreta ou alterada.'); }
+    if (e.message === 'TROCAR') primeiroAcesso();
+    else if (e.message === 'SENHA') { pedirSenha(false, 'Senha incorreta ou alterada.'); }
     else if (e instanceof TypeError || !navigator.onLine) { $('offline').style.display = 'block'; toast('📡 Sem conexão. Confira a internet e tente de novo.'); }
     else toast('😕 ' + e.message);
     throw e;
@@ -381,16 +411,27 @@ function atualiza(r) {
 }
 
 /* ---------- senha ---------- */
-const textoBt = () => trocando ? 'Salvar senha nova' : criando ? 'Criar senha' : 'Entrar';
+const textoBt = () => trocando || primeira ? 'Salvar senha nova' : criando ? 'Criar senha' : 'Entrar';
 function telaSenha() {
   $('lk-codigo').style.display = $('lk-volta').style.display = trocando ? '' : 'none';
-  $('lk-esq').style.display = criando ? 'none' : '';
+  $('lk-usuario').style.display = trocando || criando || primeira ? 'none' : '';
+  $('lk-esq').style.display = criando || primeira ? 'none' : '';
   $('lk-esq').textContent = trocando ? 'Enviar outro código' : 'Esqueci minha senha';
-  $('lk-senha').placeholder = trocando ? 'Senha nova' : '••••';
-  $('lk-senha').autocomplete = trocando || criando ? 'new-password' : 'current-password';
+  $('lk-senha').placeholder = trocando || primeira ? 'Senha nova' : 'Senha';
+  $('lk-senha').autocomplete = trocando || criando || primeira ? 'new-password' : 'current-password';
   $('lk-bt').textContent = textoBt();
 }
+// Entrou com a senha inicial: precisa criar a própria
+function primeiroAcesso() {
+  criando = trocando = false; primeira = true;
+  $('lk-tit').textContent = 'Crie sua senha 🔐';
+  $('lk-sub').textContent = 'É o seu primeiro acesso com esta senha. Escolha uma só sua, com 6 caracteres ou mais.';
+  $('lk-erro').textContent = ''; $('lk-senha').value = '';
+  $('lock').classList.add('on'); telaSenha(); $('lk-senha').focus();
+}
 async function esqueci() {
+  if (!trocando && $('lk-usuario').value.trim()) return erroSenha('Peça uma senha nova para quem cadastrou você no app.');
+  usuario = '';
   $('lk-esq').disabled = true; $('lk-esq').textContent = 'Enviando...'; $('lk-erro').textContent = '';
   try {
     await chamar('pedirCodigo', [], '');
@@ -404,12 +445,12 @@ async function esqueci() {
   } finally { $('lk-esq').disabled = false; telaSenha(); }
 }
 function pedirSenha(criar, msg) {
-  criando = criar; trocando = false;
+  criando = criar; trocando = primeira = false; senha = ''; localStorage.removeItem('mc_senha');
   $('lk-tit').textContent = criar ? 'Bem-vinda! 👋' : 'Minhas Contas';
-  $('lk-sub').textContent = criar ? 'Crie uma senha para proteger suas contas. Use a mesma em todos os aparelhos.' : 'Digite sua senha para entrar.';
+  $('lk-sub').textContent = criar ? 'Crie uma senha para proteger suas contas. Use a mesma em todos os aparelhos.' : 'Digite seu usuário e senha. Se você é a dona do app, deixe o usuário em branco.';
   telaSenha();
   $('lk-erro').textContent = msg || '';
-  $('lk-senha').value = '';
+  $('lk-senha').value = ''; $('lk-usuario').value = usuario;
   $('lock').classList.add('on');
   setTimeout(() => $('lk-senha').focus(), 300);
 }
@@ -418,14 +459,17 @@ async function entrar() {
   const cod = $('lk-codigo').value.replace(/\D/g, '');
   if (trocando && cod.length !== 6) return erroSenha('Digite os 6 números do código.');
   if (pw.length < 4) return erroSenha('Use pelo menos 4 caracteres.');
+  if (primeira && pw.length < 6) return erroSenha('Use pelo menos 6 caracteres.');
+  if (!primeira) usuario = trocando || criando ? '' : $('lk-usuario').value.trim();
   $('lk-bt').disabled = true; $('lk-bt').textContent = 'Aguarde...';
   try {
-    const dados = await chamar(trocando ? 'trocarSenha' : criando ? 'criarSenha' : 'getDados', trocando ? [cod] : [], pw);
-    senha = pw; localStorage.setItem('mc_senha', pw);
+    const dados = primeira ? await chamar('mudarMinhaSenha', [pw]) : await chamar(trocando ? 'trocarSenha' : criando ? 'criarSenha' : 'getDados', trocando ? [cod] : [], pw);
+    senha = pw; localStorage.setItem('mc_senha', pw); localStorage.setItem('mc_usuario', usuario);
     $('lock').classList.remove('on'); atualiza(dados);
-    toast(trocando ? '🔐 Senha trocada!' : criando ? '🔐 Senha criada!' : '👋 Bem-vinda de volta!');
+    toast(trocando ? '🔐 Senha trocada!' : criando || primeira ? '🔐 Senha criada!' : '👋 Que bom te ver!');
   } catch (e) {
-    erroSenha(e.message === 'SENHA' ? 'Senha incorreta.' : e instanceof TypeError ? 'Não consegui falar com o servidor. Confira a internet.' : e.message);
+    if (e.message === 'TROCAR') { senha = pw; primeiroAcesso(); return; }
+    erroSenha(e.message === 'SENHA' ? 'Usuário ou senha incorretos.' : e instanceof TypeError ? 'Não consegui falar com o servidor. Confira a internet.' : e.message);
   } finally {
     $('lk-bt').disabled = false; $('lk-bt').textContent = textoBt();
   }
@@ -440,7 +484,7 @@ async function iniciar() {
   const cache = localStorage.getItem('mc_dados');
   if (cache) { D = JSON.parse(cache); render(); }
   if (!senha) {
-    try { pedirSenha(!(await chamar('temSenha', [], ''))); }
+    try { const tem = await chamar('temSenha', [], ''); if (!senha) pedirSenha(!tem); }
     catch (e) { $('offline').style.display = 'block'; toast('📡 Sem conexão com o servidor'); }
     return;
   }
@@ -781,6 +825,61 @@ function cancelarRec(id) {
 function excluir(id) {
   if (!confirm('Excluir a conta e todas as parcelas? Não dá para desfazer.')) return;
   api('excluirConta', id).then(r => { atualiza(r); fechar('m-conta'); toast('🗑️ Conta excluída'); });
+}
+
+/* ---------- usuários ---------- */
+const APP_LINK = location.origin + location.pathname.replace(/index\.html$/, '');
+let acesso = null;
+function abrirEu() {
+  if (!senha) return;
+  const eu = D.eu || {dona: true};
+  $('eu-tit').textContent = eu.dona ? '👑 Dona do app' : '👤 ' + eu.nome;
+  $('eu-sub').textContent = eu.dona ? 'Cadastre pessoas: cada uma vê só as próprias contas.' : 'Usuário: ' + eu.login;
+  $('eu-dona').style.display = eu.dona ? '' : 'none';
+  $('eu-senha').value = ''; acesso = null; $('eu-acesso').innerHTML = '';
+  abrir('m-eu');
+  if (eu.dona) { $('eu-lista').innerHTML = '<div class="sub">Carregando...</div>'; api('listarUsuarios').then(listaUsuarios).catch(() => { $('eu-lista').innerHTML = '<div class="sub">Não consegui carregar a lista.</div>'; }); }
+}
+function listaUsuarios(r) {
+  $('eu-lista').innerHTML = r.usuarios.length ? r.usuarios.map(u => `<div class="usr"><div><b>${esc(u.nome)}</b><small>${esc(u.login)}${u.trocar ? ' · ainda não entrou com a senha nova' : ''}</small></div>
+    <button onclick="novaSenhaUsuario('${esc(u.login)}')">Nova senha</button><button onclick="removerUsuario('${esc(u.login)}')" aria-label="Remover ${esc(u.nome)}">🗑️</button></div>`).join('') : '<div class="sub">Só você, por enquanto.</div>';
+  acesso = r.acesso || null;
+  $('eu-acesso').innerHTML = acesso ? `<div class="acesso">Acesso de <b>${esc(acesso.nome)}</b><br>Usuário: <b>${esc(acesso.login)}</b><br>Senha inicial: <b>${esc(acesso.senha)}</b>
+    <div class="acts" style="margin-top:10px"><button class="btn g" onclick="enviarAcesso()">Enviar acesso</button></div><small class="sub">Envie agora: esta senha não aparece de novo.</small></div>` : '';
+}
+const semAcento = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
+function sugereLogin() { $('u-login').value = semAcento($('u-nome').value.trim().split(/\s+/)[0]); }
+async function criarUsuario() {
+  const nome = $('u-nome').value.trim(), login = semAcento($('u-login').value);
+  if (!nome || login.length < 2) return toast('👤 Preencha o nome e o usuário');
+  $('u-bt').disabled = true;
+  try { listaUsuarios(await api('criarUsuario', nome, login)); $('u-nome').value = $('u-login').value = ''; toast('🎉 ' + nome + ' cadastrada(o)'); }
+  catch (e) {} finally { $('u-bt').disabled = false; }
+}
+function novaSenhaUsuario(login) {
+  if (!confirm('Criar uma senha nova para "' + login + '"? A senha atual dessa pessoa para de funcionar.')) return;
+  api('novaSenhaUsuario', login).then(listaUsuarios).catch(() => {});
+}
+function removerUsuario(login) {
+  if (!confirm('Tirar o acesso de "' + login + '"? As contas dessa pessoa saem do app, mas continuam guardadas na sua planilha.')) return;
+  api('removerUsuario', login).then(r => { listaUsuarios(r); toast('Acesso removido'); }).catch(() => {});
+}
+async function enviarAcesso() {
+  const text = `Seu acesso ao app Minhas Contas:\n\nLink: ${APP_LINK}\nUsuário: ${acesso.login}\nSenha inicial: ${acesso.senha}\n\nAbra o link, entre e crie a sua senha.`;
+  try {
+    if (navigator.share) await navigator.share({text});
+    else { await navigator.clipboard.writeText(text); toast('📋 Copiado! Cole na conversa'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Anote o usuário e a senha acima'); }
+}
+function mudarMinhaSenha() {
+  const pw = $('eu-senha').value.trim();
+  if (pw.length < 6) return toast('🔐 Use pelo menos 6 caracteres');
+  api('mudarMinhaSenha', pw).then(r => { senha = pw; localStorage.setItem('mc_senha', pw); atualiza(r); $('eu-senha').value = ''; fechar('m-eu'); toast('🔐 Senha trocada!'); }).catch(() => {});
+}
+function sair() {
+  if (!confirm('Sair do app neste aparelho? Suas contas continuam salvas.')) return;
+  ['mc_senha', 'mc_dados', 'mc_usuario'].forEach(k => localStorage.removeItem(k));
+  location.reload();
 }
 
 /* ---------- modo claro / escuro ---------- */
